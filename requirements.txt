@@ -1,0 +1,8 @@
+PyMuPDF==1.23.8
+google-cloud-documentai==2.20.1
+google-cloud-storage==2.14.0
+requests==2.31.0
+pydub==0.25.1
+python-dotenv==1.0.0
+simpleaudio==1.0.4
+PyYAML==6.0.1

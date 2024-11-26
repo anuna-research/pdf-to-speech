@@ -1,0 +1,9 @@
+config.yaml
+__pycache__/
+*.pyc
+.env
+*.mp3
+*.pdf
+venv/
+.idea/
+.vscode/

@@ -1,0 +1,90 @@
+# config.yaml.example
+# Copy this file to config.yaml and update with your settings
+
+# API Configuration
+api:
+  google:
+    # Your Google Cloud Project ID
+    project_id: "477817864800"
+    
+    # API location (usually 'us' or 'eu')
+    location: "us"
+    
+    # Document AI processor ID
+    processor_id: "f4d47b4644d8d1ab"
+    
+    # Path to your Google Cloud service account credentials JSON file
+    # Can be absolute path or relative to script location
+    # Example: "/path/to/your/credentials.json" or "./credentials.json"
+    credentials_path: ""
+
+  openai:
+    # Your OpenAI API key
+    # Get it from: https://platform.openai.com/api-keys
+    api_key: ""
+
+# Voice Configuration
+voice:
+  # Default voice model to use if none specified
+  default_model: "nova"
+  
+  # Available voice models from OpenAI
+  # Reference: https://platform.openai.com/docs/guides/text-to-speech
+  available_models:
+    - "alloy"    # A versatile, general-purpose voice
+    - "echo"     # A bass-heavy, announcer-like voice
+    - "fable"    # A British-accented voice
+    - "nova"     # A feminine voice with a natural tone
+    - "onyx"     # A deep, authoritative voice
+    - "shimmer"  # A warm, welcoming voice
+
+# Processing Configuration
+processing:
+  # Maximum size of text chunks for API requests (in characters)
+  # Adjust if you're getting API limitations
+  max_chunk_size: 3000
+  
+  # Maximum number of pages to process in a single Document AI request
+  # PDFs larger than this will be split into smaller chunks
+  max_single_doc_pages: 15
+
+# Optional: Performance Configuration
+performance:
+  # Number of concurrent API requests (future feature)
+  max_concurrent_requests: 3
+  
+  # Temporary directory for processing files
+  # Leave empty to use system default
+  temp_directory: ""
+
+# Optional: Output Configuration
+output:
+  # Default audio format (mp3, wav, etc.)
+  default_format: "mp3"
+  
+  # Audio quality settings
+  audio_quality:
+    bitrate: "192k"
+    sample_rate: 44100
+
+# Optional: Logging Configuration
+logging:
+  # Logging level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
+  level: "INFO"
+  
+  # Log file location (leave empty for console only)
+  file: ""
+  
+  # Whether to include timestamps in logs
+  include_timestamps: true
+
+# Optional: Cache Configuration
+cache:
+  # Enable caching of API results
+  enabled: false
+  
+  # Cache directory (relative to script location)
+  directory: ".cache"
+  
+  # Maximum cache size in MB
+  max_size_mb: 1000
