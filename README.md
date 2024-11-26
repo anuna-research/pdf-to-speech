@@ -72,7 +72,7 @@ Update the `config.yaml` file with your API keys and preferences.
 
 Basic usage:
 ```bash
-python pdf_to_speech.py -i input.pdf -o output.mp3 -v nova
+python pdf-to-speech.py -i input.pdf -o output.mp3 -v nova
 ```
 
 Options:
