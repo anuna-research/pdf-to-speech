@@ -1,6 +1,8 @@
 # PDF to Speech Converter
 
-A command-line tool that converts PDF documents to speech using Google Document AI and OpenAI's Text-to-Speech API.
+A command-line tool that converts PDF documents to speech (an audio file)  using Google Document AI and OpenAI's Text-to-Speech API.
+
+(I use this for my book club)
 
 ## Features
 
@@ -100,7 +102,7 @@ python pdf_to_speech.py -i documents/sample.pdf -o audio/output.mp3 -v shimmer
 
 ## License
 
-MIT License
+[Apache License Version 2.0](https://www.apache.org/licenses/LICENSE-2.0)
 
 ## Contributing
 
