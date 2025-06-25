@@ -63,194 +63,6 @@ class Config:
             if not self.g(k):
                 raise ValueError(f"Missing config value: {k}")
 
-            ###############################################################################
-# Fountain-aware screenplay parser
-###############################################################################
-from dataclasses import dataclass
-import re
-from typing import Dict, List
-
-@dataclass
-class SpeechSegment:
-    text: str
-    voice: str
-    direction: str = ""
-    def render(self) -> str:
-        return f"({self.direction}) {self.text}" if self.direction else self.text
-
-
-class ScreenplayParser:
-    """
-    A minimal—but pretty faithful—Fountain parser.
-
-    Recognised elements (in order of priority while scanning):
-        1. Scene headings      INT./EXT. …,  I/E …,  EST. …
-        2. Transitions         CUT TO:, DISSOLVE TO:, …  or any ALL-CAPS line
-                               that ends with ’ TO:’
-        3. Character cues      ALL-CAPS line (3-40 chars, 1-4 words, no dot)
-                               • preceded by a blank line
-                               • followed by dialogue or parenthetical
-        4. Parenthetical       line that starts with '(' (minus leading spaces)
-        5. Blank               empty or only whitespace
-        6. Action              anything else  → narrator voice
-    """
-
-    # --- regexes ------------------------------------------------------------
-    _SCENE_RE = re.compile(r"^\s*(INT|EXT|EST|I\/E)(\.|\s)", re.I)
-    _TRANSITION_RE = re.compile(r".+\bTO:\s*$")
-    _ALL_CAPS_RE = re.compile(r"^[A-Z0-9 ]+$")
-    _PAREN_RE = re.compile(r"^\s*\(")
-
-    def __init__(self, raw_text: str):
-        # keep original newlines for reliable blank-line checks
-        self.lines: List[str] = [ln.rstrip() for ln in raw_text.splitlines()]
-
-    # ---------- public helpers ---------------------------------------------
-    def characters(self) -> List[str]:
-        return sorted(
-            {
-                self.lines[i].strip()
-                for i in range(len(self.lines))
-                if self._is_character(i)
-            }
-        )
-
-    def first_appearances(self, span: int = 5) -> Dict[str, str]:
-        out = {}
-        chars = self.characters()
-        for i, ln in enumerate(self.lines):
-            name = ln.strip()
-            if name in chars and name not in out:
-                before = "\n".join(self.lines[max(0, i - span) : i])
-                after = "\n".join(self.lines[i + 1 : i + 1 + span])
-                out[name] = f"{before}\n{name}\n{after}"
-                if len(out) == len(chars):
-                    break
-        return out
-
-    # ---------- segmentation -----------------------------------------------
-    def to_segments(
-        self,
-        voice_map: Dict[str, str],
-        dir_map: Dict[str, str],
-        narrator_voice: str,
-    ) -> List[SpeechSegment]:
-
-        segs: List[SpeechSegment] = []
-        i = 0
-        n = len(self.lines)
-
-        def add(txt: str, voice: str, direction: str = ""):
-            txt = txt.strip()
-            if txt:
-                segs.append(SpeechSegment(txt, voice, direction))
-
-        while i < n:
-            # blank lines ---------------------------------------------------
-            if self._is_blank(i):
-                i += 1
-                continue
-
-            # scene heading OR transition  → narrator voice -----------------
-            if self._is_scene(i) or self._is_transition(i):
-                block = [self.lines[i]]
-                i += 1
-                while i < n and not self._is_blank(i):
-                    block.append(self.lines[i])
-                    i += 1
-                add("\n".join(block), narrator_voice)
-                continue
-
-            # character dialogue block --------------------------------------
-            if self._is_character(i):
-                cue = self.lines[i].strip()
-                voice = voice_map.get(cue, narrator_voice)
-                direction = dir_map.get(cue, "")
-                i += 1  # skip cue
-
-                # optional parenthetical(s)
-                while i < n and self._is_parenthetical(i):
-                    dir_txt = self.lines[i].strip().lstrip("(").rstrip(")")
-                    direction = f"{direction}. {dir_txt}" if direction else dir_txt
-                    i += 1
-
-                # dialogue lines until blank-blank or next element
-                dialog: List[str] = []
-                blank_streak = 0
-                while i < n:
-                    if self._is_character(i) or self._is_scene(i) or self._is_transition(i):
-                        break
-                    if self._is_blank(i):
-                        blank_streak += 1
-                        if blank_streak == 2:
-                            i += 1  # consume 2nd blank
-                            break
-                        dialog.append("")
-                    else:
-                        blank_streak = 0
-                        dialog.append(self.lines[i])
-                    i += 1
-
-                add("\n".join(dialog), voice, direction)
-                continue
-
-            # everything else = action --------------------------------------
-            block: List[str] = []
-            while i < n and not (
-                self._is_blank(i)
-                or self._is_character(i)
-                or self._is_scene(i)
-                or self._is_transition(i)
-            ):
-                block.append(self.lines[i])
-                i += 1
-            add("\n".join(block), narrator_voice)
-
-        return segs
-
-    # ---------- tiny helpers -----------------------------------------------
-    def _is_blank(self, idx: int) -> bool:
-        return not self.lines[idx].strip()
-
-    def _is_scene(self, idx: int) -> bool:
-        return bool(self._SCENE_RE.match(self.lines[idx]))
-
-    def _is_transition(self, idx: int) -> bool:
-        ln = self.lines[idx].strip()
-        return (
-            ln in {"CUT TO:", "SMASH TO:", "DISSOLVE TO:", "WIPE TO:", "FADE TO:", "FADE OUT:"}
-            or bool(self._TRANSITION_RE.fullmatch(ln))
-        )
-
-    def _is_parenthetical(self, idx: int) -> bool:
-        return bool(self._PAREN_RE.match(self.lines[idx]))
-
-    def _is_character(self, idx: int) -> bool:
-        ln = self.lines[idx].strip()
-
-        # quick filters
-        if not self._ALL_CAPS_RE.fullmatch(ln):
-            return False
-        if len(ln) < 3 or len(ln) > 40 or "." in ln:
-            return False
-        if len(ln.split()) > 4:
-            return False
-
-        # must be preceded by ONE blank line
-        if idx == 0 or not self._is_blank(idx - 1):
-            return False
-
-        # must be followed by dialogue or parenthetical
-        j = idx + 1
-        while j < len(self.lines) and self._is_blank(j):
-            j += 1
-        if j >= len(self.lines):
-            return False
-        if self._is_parenthetical(j):
-            return True
-        next_ln = self.lines[j]
-        return bool(re.search(r"[a-z]", next_ln))
-
 
 ###############################################################################
 # Fountain-aware, OCR-tolerant parser                                         #
@@ -276,6 +88,7 @@ class ScreenplayParser:
     _CAPS_RE = re.compile(r"^[A-Z ]{3,40}$")
     _TRANS_RE = re.compile(r".+\bTO:\s*$")
     _PAREN_RE = re.compile(r"^\s*\(")
+    _CONT_RE  = re.compile(r"^[A-Z ]+\s*\(CONT[' ]?D\)\s*$")
 
     # words that never start a CHARACTER cue
     _HEADING_WORDS = {
@@ -311,14 +124,8 @@ class ScreenplayParser:
     # ------------------------------------------------------------------ #
     #  Main splitter
     # ------------------------------------------------------------------ #
-    def to_segments(
-        self,
-        voice_map: Dict[str, str],
-        dir_map: Dict[str, str],
-        narrator_voice: str,
-    ) -> List[SpeechSegment]:
-
-        segs: List[SpeechSegment] = []
+    def to_segments(self, voice_map, dir_map, narrator_voice):
+        segs: list[SpeechSegment] = []
         i, n = 0, len(self.lines)
 
         def add(txt: str, voice: str, direction: str = ""):
@@ -327,12 +134,23 @@ class ScreenplayParser:
                 segs.append(SpeechSegment(txt, voice, direction))
 
         while i < n:
-            # skip plain blanks ------------------------------------------------
+            start_i = i                                    # ⇐ NEW
+
+            # 1. blanks ------------------------------------------------------
             if self._is_blank(i):
                 i += 1
                 continue
 
-            # scene / transition ----------------------------------------------
+            # 2. continued cue ----------------------------------------------
+            if self._is_continued_cue(i):
+                blk = [self.lines[i]]
+                i += 1
+                while i < n and not self._is_blank(i):
+                    blk.append(self.lines[i]); i += 1
+                add("\n".join(blk), narrator_voice)
+                continue
+
+            # 3. scene / transition -----------------------------------------
             if self._is_scene(i) or self._is_transition(i):
                 blk = [self.lines[i]]
                 i += 1
@@ -341,54 +159,61 @@ class ScreenplayParser:
                 add("\n".join(blk), narrator_voice)
                 continue
 
-            # CHARACTER dialogue ----------------------------------------------
+            # 4. CHARACTER dialogue -----------------------------------------
             if self._is_character(i):
                 cue = self.lines[i].strip()
                 voice = voice_map.get(cue, narrator_voice)
                 direction = dir_map.get(cue, "")
                 i += 1
 
-                # optional parenthetical(s)
+                # parenthetical(s)
                 while i < n and self._is_parenthetical(i):
                     ptxt = self.lines[i].strip("() ").strip()
                     direction = f"{direction}. {ptxt}" if direction else ptxt
                     i += 1
 
-                # gather dialogue
+                # dialogue
                 blk, blank_seen = [], False
                 while i < n:
                     if self._is_character(i) or self._is_scene(i) or self._is_transition(i):
                         break
                     if self._is_blank(i):
-                        if blank_seen:        # double blank → dialogue ends
-                            i += 1            # consume second blank
+                        if blank_seen:
+                            i += 1
                             break
-                        # look ahead: if next non-blank is NOT parenthetical
                         j = i + 1
                         while j < n and self._is_blank(j):
                             j += 1
                         if j < n and not self._is_parenthetical(j):
                             blank_seen = True
-                        blk.append("")         # keep single line-break
+                        blk.append("")
                         i += 1
                         continue
                     blank_seen = False
-                    blk.append(self.lines[i])
-                    i += 1
-
+                    blk.append(self.lines[i]); i += 1
                 add("\n".join(blk), voice, direction)
                 continue
 
-            # action / big print ----------------------------------------------
+            # 5. orphan ALL-CAPS token --------------------------------------
+            if self._CAPS_RE.fullmatch(self.lines[i].strip()):
+                i += 1
+                continue
+
+            # 6. action / description ---------------------------------------
             blk = []
             while i < n and not (
                 self._is_blank(i)
                 or self._is_character(i)
                 or self._is_scene(i)
                 or self._is_transition(i)
+                or self._is_continued_cue(i)
             ):
                 blk.append(self.lines[i]); i += 1
             add("\n".join(blk), narrator_voice)
+
+            # 7. fail-safe: always advance ----------------------------------
+            if i == start_i:                              # ⇐ NEW
+                i += 1                                   # ⇐ NEW
 
         return segs
 
@@ -400,6 +225,9 @@ class ScreenplayParser:
 
     def _is_scene(self, idx: int) -> bool:
         return bool(self._SCENE_RE.match(self.lines[idx]))
+
+    def _is_continued_cue(self, idx: int) -> bool:              
+        return bool(self._CONT_RE.match(self.lines[idx]))
 
     def _is_transition(self, idx: int) -> bool:
         ln = self.lines[idx].strip()
